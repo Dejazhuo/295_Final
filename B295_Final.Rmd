@@ -1,0 +1,41 @@
+---
+title: "B295_Final"
+output: html_document
+date: "2026-12-01"
+---
+
+## Data
+
+```{r}
+library(jsonlite)
+
+# Load Life expectancy dataset
+
+# Fetch the data
+life <- read.csv("https://ourworldindata.org/grapher/life-expectancy.csv?v=1&csvType=full&useColumnShortNames=true")
+
+# Fetch the metadata
+metadata <- fromJSON("https://ourworldindata.org/grapher/life-expectancy.metadata.json?v=1&csvType=full&useColumnShortNames=true")
+
+# Load Annual working hours vs. productivity dataset
+
+# Fetch the data
+prod <- read.csv("https://ourworldindata.org/grapher/productivity-vs-annual-hours-worked.csv?v=1&csvType=full&useColumnShortNames=true")
+
+# Fetch the metadata
+metadata <- fromJSON("https://ourworldindata.org/grapher/productivity-vs-annual-hours-worked.metadata.json?v=1&csvType=full&useColumnShortNames=true")
+```
+
+```{r}
+library(dplyr)
+
+merged <- prod %>%
+  left_join(life %>% select(code, year, life_expectancy_0), by = c("code", "year"))
+
+# Check merged data
+nrow(life)
+nrow(prod)
+nrow(merged)
+sum(is.na(merged$life_expectancy_0))
+summary(merged)
+```
