@@ -9,33 +9,200 @@ date: "2026-12-01"
 ```{r}
 library(jsonlite)
 
-# Load Life expectancy dataset
-
-# Fetch the data
+# Load life-expectancy data
 life <- read.csv("https://ourworldindata.org/grapher/life-expectancy.csv?v=1&csvType=full&useColumnShortNames=true")
 
-# Fetch the metadata
-metadata <- fromJSON("https://ourworldindata.org/grapher/life-expectancy.metadata.json?v=1&csvType=full&useColumnShortNames=true")
-
-# Load Annual working hours vs. productivity dataset
-
-# Fetch the data
+# Load annual working-hours and productivity data
 prod <- read.csv("https://ourworldindata.org/grapher/productivity-vs-annual-hours-worked.csv?v=1&csvType=full&useColumnShortNames=true")
-
-# Fetch the metadata
-metadata <- fromJSON("https://ourworldindata.org/grapher/productivity-vs-annual-hours-worked.metadata.json?v=1&csvType=full&useColumnShortNames=true")
 ```
+
+## Merge datasets and construct annual panel
 
 ```{r}
 library(dplyr)
+library(tidyr)
 
 merged <- prod %>%
-  left_join(life %>% select(code, year, life_expectancy_0), by = c("code", "year"))
+  left_join(life %>% select(code, year, life_expectancy_0),
+            by = c("code", "year"))
+# Keep countries with complete annual data from 2005 through 2019.
+panel <- merged %>%
+  filter(year >= 2005, year <= 2019) %>%
+  filter(!is.na(avh), !is.na(productivity),
+         !is.na(life_expectancy_0), !is.na(owid_region)) %>%
+  select(code, owid_region, year, avh, productivity, life_expectancy_0) %>%
+  group_by(code) %>%
+  filter(n() == 15) %>%
+  arrange(year, .by_group = TRUE) %>%
+  mutate(
+    le_start = first(life_expectancy_0), # start life expectancy
+    d_le = life_expectancy_0 - lag(life_expectancy_0), # difference
+    prod_growth = log(productivity) - log(lag(productivity)),
+    d_avh = avh - lag(avh)
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(d_le))
 
-# Check merged data
-nrow(life)
-nrow(prod)
-nrow(merged)
-sum(is.na(merged$life_expectancy_0))
-summary(merged)
+# Asia data
+as <- merged %>%
+  filter(year >= 2005, year <= 2019, owid_region == "Asia") %>%
+  filter(!is.na(avh), !is.na(productivity),
+         !is.na(life_expectancy_0), !is.na(owid_region)) %>%
+  select(code, owid_region, year, avh, productivity, life_expectancy_0) %>%
+  group_by(code) %>%
+  filter(n() == 15) %>%
+  arrange(year, .by_group = TRUE) %>%
+  mutate(
+    le_start = first(life_expectancy_0), # start life expectancy
+    d_le = life_expectancy_0 - lag(life_expectancy_0), # difference
+    prod_growth = log(productivity) - log(lag(productivity)),
+    d_avh = avh - lag(avh)
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(d_le))
+
+# Africa data
+af <- merged %>%
+  filter(year >= 2005, year <= 2019, owid_region == "Africa") %>%
+  filter(!is.na(avh), !is.na(productivity),
+         !is.na(life_expectancy_0), !is.na(owid_region)) %>%
+  select(code, owid_region, year, avh, productivity, life_expectancy_0) %>%
+  group_by(code) %>%
+  filter(n() == 15) %>%
+  arrange(year, .by_group = TRUE) %>%
+  mutate(
+    le_start = first(life_expectancy_0), # start life expectancy
+    d_le = life_expectancy_0 - lag(life_expectancy_0), # difference
+    prod_growth = log(productivity) - log(lag(productivity)),
+    d_avh = avh - lag(avh)
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(d_le))
+
+# Europe data
+eu <- merged %>%
+  filter(year >= 2005, year <= 2019, owid_region == "Europe") %>%
+  filter(!is.na(avh), !is.na(productivity),
+         !is.na(life_expectancy_0), !is.na(owid_region)) %>%
+  select(code, owid_region, year, avh, productivity, life_expectancy_0) %>%
+  group_by(code) %>%
+  filter(n() == 15) %>%
+  arrange(year, .by_group = TRUE) %>%
+  mutate(
+    le_start = first(life_expectancy_0), # start life expectancy
+    d_le = life_expectancy_0 - lag(life_expectancy_0), # difference
+    prod_growth = log(productivity) - log(lag(productivity)),
+    d_avh = avh - lag(avh)
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(d_le))
+
+# South America data
+sa <- merged %>%
+  filter(year >= 2005, year <= 2019, owid_region == "South America") %>%
+  filter(!is.na(avh), !is.na(productivity),
+         !is.na(life_expectancy_0), !is.na(owid_region)) %>%
+  select(code, owid_region, year, avh, productivity, life_expectancy_0) %>%
+  group_by(code) %>%
+  filter(n() == 15) %>%
+  arrange(year, .by_group = TRUE) %>%
+  mutate(
+    le_start = first(life_expectancy_0), # start life expectancy
+    d_le = life_expectancy_0 - lag(life_expectancy_0), # difference
+    prod_growth = log(productivity) - log(lag(productivity)),
+    d_avh = avh - lag(avh)
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(d_le))
+
+# Oceania data
+oc <- merged %>%
+  filter(year >= 2005, year <= 2019, owid_region == "Oceania") %>%
+  filter(!is.na(avh), !is.na(productivity),
+         !is.na(life_expectancy_0), !is.na(owid_region)) %>%
+  select(code, owid_region, year, avh, productivity, life_expectancy_0) %>%
+  group_by(code) %>%
+  filter(n() == 15) %>%
+  arrange(year, .by_group = TRUE) %>%
+  mutate(
+    le_start = first(life_expectancy_0), # start life expectancy
+    d_le = life_expectancy_0 - lag(life_expectancy_0), # difference
+    prod_growth = log(productivity) - log(lag(productivity)),
+    d_avh = avh - lag(avh)
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(d_le))
+
+# North America data
+na <- merged %>%
+  filter(year >= 2005, year <= 2019, owid_region == "North America") %>%
+  filter(!is.na(avh), !is.na(productivity),
+         !is.na(life_expectancy_0), !is.na(owid_region)) %>%
+  select(code, owid_region, year, avh, productivity, life_expectancy_0) %>%
+  group_by(code) %>%
+  filter(n() == 15) %>%
+  arrange(year, .by_group = TRUE) %>%
+  mutate(
+    le_start = first(life_expectancy_0), # start life expectancy
+    d_le = life_expectancy_0 - lag(life_expectancy_0), # difference
+    prod_growth = log(productivity) - log(lag(productivity)),
+    d_avh = avh - lag(avh)
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(d_le))
+
+nrow(as) + nrow(af) + nrow(eu) + nrow(sa) + nrow(oc) + nrow(na)
+n_distinct(panel$code) # number of countries in the analysis
+nrow(panel) # number of country-year observations
+table(panel$owid_region) # check regional representation
+```
+
+## Multiple regression
+
+```{r}
+m1 <- lm(d_le ~ le_start + prod_growth + d_avh, data = panel)
+#adjusted association
+m2 <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), data = panel)
+
+summary(m2)
+confint(m2)
+?confint
+
+# Asia model
+m_as <- lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = as)
+summary(m_as)
+
+# Africa model
+m_af <- lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = af)
+summary(m_af)
+
+# Europe model
+m_eu <- lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = eu)
+summary(m_eu)
+
+# South America model
+m_sa <- lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = sa)
+summary(m_sa)
+
+# North America model
+m_na <- lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = na)
+summary(m_na)
+
+# Oceania model
+m_oc <- lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = oc)
+summary(m_oc)
+```
+
+## Diagnostics
+
+```{r}
+par(mfrow = c(2, 2))
+plot(m1)
+par(mfrow = c(1, 1))
+
+library(car)
+vif(m1) # multicollinearity
+
+cooks <- cooks.distance(m1)
+panel[cooks > 4 / nrow(panel), c("code", "year")]  # influential observations
 ```
