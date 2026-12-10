@@ -1,8 +1,38 @@
 ---
 title: "B295_Final"
-output: html_document
+output:
+  pdf_document: default
+  html_document: default
 date: "2026-12-01"
 ---
+##
+
+$$\Delta \text{LE}_{it} = \beta_0
+  + \beta_1 \, \text{LE}_{i,2005}
+  + \beta_2 \, \text{ProdGrowth}_{it}
+  + \beta_3 \, \Delta \text{Hours}_{it}
+  + \gamma_{r(i)}
+  + \delta_t
+  + \varepsilon_{it}$$
+  
+$$\begin{itemize}
+\item $i$: country ($i = 1, \dots, 121$); $t$: year ($t = 2006, \dots, 2019$).
+\item $\Delta LE_{it}$: annual change in life expectancy at birth for country $i$ in year $t$ (years per year), $LE_{it} - LE_{i,t-1}$.
+\item $LE_{i,2005}$: life expectancy at birth of country $i$ in 2005 (starting level).
+\item $ProdGrowth_{it}$: annual productivity growth, $\ln(\text{Prod}_{it}) - \ln(\text{Prod}_{i,t-1})$, where productivity is GDP per hour worked.
+\item $\Delta Hours_{it}$: annual change in average annual hours worked per worker, $\text{Hours}_{it} - \text{Hours}_{i,t-1}$.
+\item $\beta_0$: intercept.
+\item $\beta_1, \beta_2, \beta_3$: coefficients of interest, the association of each predictor with $\Delta LE_{it}$, holding the other predictors fixed.
+\item $\gamma_{r(i)}$: region fixed effect for the region $r$ that country $i$ belongs to (Africa is the reference group).
+\item \delta_t: year fixed effect, absorbing shocks and trends common to all countries in year $t$.
+\item $\varepsilon_{it}$: error term; standard errors are clustered by country.
+\end{itemize}$$
+
+$$\begin{align*}
+H_1 &: \beta_1 < 0 \quad \text{(catch-up: lower starting life expectancy, larger gains)} \\
+H_0 &: \beta_2 = 0 \quad \text{vs.} \quad H_a : \beta_2 \neq 0 \quad \text{(productivity growth)} \\
+H_0 &: \beta_3 = 0 \quad \text{vs.} \quad H_a : \beta_3 \neq 0 \quad \text{(change in hours)}
+\end{align*}$$
 
 ## Data
 
@@ -44,7 +74,7 @@ panel <- merged %>%
   filter(!is.na(d_le))
 
 # # Combined
-# library(sandwich); library(lmtest)
+library(sandwich); library(lmtest)
 # # continents into list
 # by_region <- split(panel, panel$owid_region)
 # models <- lapply(by_region, function(d) {
@@ -234,22 +264,17 @@ m2 <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), dat
 
 m_inter <- lm(d_le ~ (le_start + prod_growth + d_avh) * owid_region + factor(year), data = panel)
 
-# library(sandwich); library(lmtest)
-# m_pool  <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), data = panel)
-# 
-# waldtest(m_pool, m_inter, vcov = function(x) vcovCL(x, cluster = panel$code))
-# 
-# vc <- function(x) vcovCL(x, cluster = panel$code)
-# 
-# m_pool <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), data = panel)
-# 
-# m_i_le   <- lm(d_le ~ le_start * owid_region + prod_growth + d_avh + factor(year), data = panel)
-# m_i_prod <- lm(d_le ~ le_start + prod_growth * owid_region + d_avh + factor(year), data = panel)
-# m_i_avh  <- lm(d_le ~ le_start + prod_growth + d_avh * owid_region + factor(year), data = panel)
-# 
-# waldtest(m_pool, m_i_le,   vcov = vc)
-# waldtest(m_pool, m_i_prod, vcov = vc)
-# waldtest(m_pool, m_i_avh,  vcov = vc)
+p2 <- panel %>% filter(owid_region != "Oceania")
+vc <- function(x) vcovCL(x, cluster = p2$code)
+
+m_pool   <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), data = p2)
+m_i_le   <- lm(d_le ~ le_start * owid_region + prod_growth + d_avh + factor(year), data = p2)
+m_i_prod <- lm(d_le ~ le_start + prod_growth * owid_region + d_avh + factor(year), data = p2)
+m_i_avh  <- lm(d_le ~ le_start + prod_growth + d_avh * owid_region + factor(year), data = p2)
+
+waldtest(m_pool, m_i_le,   vcov = vc)
+waldtest(m_pool, m_i_prod, vcov = vc)
+waldtest(m_pool, m_i_avh,  vcov = vc)
 
 summary(m2)
 confint(m2)
@@ -284,12 +309,39 @@ summary(m_oc)
 
 ```{r}
 par(mfrow = c(2, 2))
-plot(m_as)
+plot(m_pool)
 par(mfrow = c(1, 1))
 
 library(car)
-vif(m_as) # multicollinearity
+vif(m_pool) # multicollinearity
 
-cooks <- cooks.distance(m_as)
-as[cooks > 4 / nrow(as), c("code", "year")]  # influential observations
+cooks <- cooks.distance(m_pool)
+p2[cooks > 4 / nrow(p2), c("code", "year")]
+sum(cooks > 4 / nrow(p2)) # how many
 ```
+
+## Sensitivity check
+```{r}
+library(dplyr); library(sandwich); library(lmtest)
+
+f <- d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year)
+keep <- c("le_start", "prod_growth", "d_avh")
+
+# Full model
+m_full <- lm(f, data = p2)
+coeftest(m_full, vcov = vcovCL(m_full, cluster = p2$code))[keep, ]
+
+# Drop the 36 flagged observations
+cooks <- cooks.distance(m_full)
+p_trim <- p2[cooks <= 4 / nrow(p2), ]
+m_trim <- lm(f, data = p_trim)
+coeftest(m_trim, vcov = vcovCL(m_trim, cluster = p_trim$code))[keep, ]
+
+# Drop every country that appears in the flagged list
+flagged <- unique(p2$code[cooks > 4 / nrow(p2)])
+p_nc <- p2 %>% filter(!code %in% flagged)
+m_nc <- lm(f, data = p_nc)
+coeftest(m_nc, vcov = vcovCL(m_nc, cluster = p_nc$code))[keep, ]
+length(flagged); n_distinct(p_nc$code)
+```
+
