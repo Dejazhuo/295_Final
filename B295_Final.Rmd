@@ -43,6 +43,69 @@ panel <- merged %>%
   ungroup() %>%
   filter(!is.na(d_le))
 
+# # Combined
+# library(sandwich); library(lmtest)
+# # continents into list
+# by_region <- split(panel, panel$owid_region)
+# models <- lapply(by_region, function(d) {
+#   lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = d)
+# })
+# # cluster by country
+# results <- lapply(names(models), function(r) {
+#   coeftest(models[[r]], vcov = vcovCL(models[[r]], cluster = by_region[[r]]$code))
+# })
+# names(results) <- names(models)
+# results$Asia
+# results$Africa
+
+library(purrr); library(broom)
+min_countries <- 8
+by_region <- split(panel, panel$owid_region)
+fit_region <- function(d) {
+  m <- lm(d_le ~ le_start + prod_growth + d_avh + factor(year), data = d)
+  tidy(coeftest(m, vcov = vcovCL(m, cluster = d$code)), conf.int = TRUE) %>%
+    filter(term %in% c("le_start", "prod_growth", "d_avh")) %>%
+    mutate(n_countries = n_distinct(d$code), n_obs = nrow(d))
+}
+results <- by_region %>%
+  keep(function(d) n_distinct(d$code) >= min_countries) %>%
+  imap_dfr(function(d, r) fit_region(d) %>% mutate(region = r))
+results
+
+library(ggplot2)
+# plot for life expectancy
+results %>%
+  filter(term == "le_start") %>%
+  ggplot(aes(x = reorder(region, estimate), y = estimate)) +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_text(aes(label = paste0("n=", n_countries), y = conf.high), hjust = -0.3, size = 3) +
+  coord_flip() +
+  labs(x = NULL, y = "Association of 2005 life expectancy with annual gain (years/year)")
+
+# plot
+plot_df <- results %>%
+  mutate(
+    scale = case_when(term == "le_start"    ~ 10,     
+                      term == "prod_growth" ~ 0.01, 
+                      term == "d_avh"       ~ 10), 
+    label = case_when(term == "le_start"    ~ "Starting life expectancy (10 years higher)",
+                      term == "prod_growth" ~ "Productivity growth (+1 percentage point)",
+                      term == "d_avh"       ~ "Annual hours (+10 hours)"),
+    est = estimate * scale, lo = conf.low * scale, hi = conf.high * scale
+  )
+
+ggplot(plot_df, aes(x = region, y = est, ymin = lo, ymax = hi)) +
+  geom_pointrange(color = "darkslategray") +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "#66CDAA") +
+  coord_flip() +
+  facet_wrap(~ label, scales = "free_x") +
+  labs(x = NULL, y = "Change in annual life-expectancy gain (years per year)") +
+  theme_minimal()
+```
+
+
+```{r}
 # Asia data
 as <- merged %>%
   filter(year >= 2005, year <= 2019, owid_region == "Asia") %>%
@@ -151,7 +214,12 @@ na <- merged %>%
   ungroup() %>%
   filter(!is.na(d_le))
 
-nrow(as) + nrow(af) + nrow(eu) + nrow(sa) + nrow(oc) + nrow(na)
+nrow(as)
+nrow(af)
+nrow(eu) 
+nrow(sa)
+nrow(oc) 
+nrow(na)
 n_distinct(panel$code) # number of countries in the analysis
 nrow(panel) # number of country-year observations
 table(panel$owid_region) # check regional representation
@@ -161,8 +229,27 @@ table(panel$owid_region) # check regional representation
 
 ```{r}
 m1 <- lm(d_le ~ le_start + prod_growth + d_avh, data = panel)
-#adjusted association
+# adjusted association
 m2 <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), data = panel)
+
+m_inter <- lm(d_le ~ (le_start + prod_growth + d_avh) * owid_region + factor(year), data = panel)
+
+# library(sandwich); library(lmtest)
+# m_pool  <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), data = panel)
+# 
+# waldtest(m_pool, m_inter, vcov = function(x) vcovCL(x, cluster = panel$code))
+# 
+# vc <- function(x) vcovCL(x, cluster = panel$code)
+# 
+# m_pool <- lm(d_le ~ le_start + prod_growth + d_avh + owid_region + factor(year), data = panel)
+# 
+# m_i_le   <- lm(d_le ~ le_start * owid_region + prod_growth + d_avh + factor(year), data = panel)
+# m_i_prod <- lm(d_le ~ le_start + prod_growth * owid_region + d_avh + factor(year), data = panel)
+# m_i_avh  <- lm(d_le ~ le_start + prod_growth + d_avh * owid_region + factor(year), data = panel)
+# 
+# waldtest(m_pool, m_i_le,   vcov = vc)
+# waldtest(m_pool, m_i_prod, vcov = vc)
+# waldtest(m_pool, m_i_avh,  vcov = vc)
 
 summary(m2)
 confint(m2)
@@ -197,12 +284,12 @@ summary(m_oc)
 
 ```{r}
 par(mfrow = c(2, 2))
-plot(m1)
+plot(m_as)
 par(mfrow = c(1, 1))
 
 library(car)
-vif(m1) # multicollinearity
+vif(m_as) # multicollinearity
 
-cooks <- cooks.distance(m1)
-panel[cooks > 4 / nrow(panel), c("code", "year")]  # influential observations
+cooks <- cooks.distance(m_as)
+as[cooks > 4 / nrow(as), c("code", "year")]  # influential observations
 ```
